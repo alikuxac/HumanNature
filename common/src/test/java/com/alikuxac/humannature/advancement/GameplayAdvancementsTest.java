@@ -70,6 +70,7 @@ class GameplayAdvancementsTest {
     private final Supplier<Boolean> previousWeight = ServerConfig.ENABLE_WEIGHT;
     private final Supplier<Boolean> previousSplint = ServerConfig.ENABLE_SPLINT;
     private final Supplier<Boolean> previousNutrition = ServerConfig.ENABLE_NUTRIENT_RESERVES;
+    private final Supplier<Boolean> previousWarming = ServerConfig.ENABLE_HEAT_REWARMING;
     private final Supplier<Item> previousBloodBag = ModItems.BLOOD_BAG;
     private HumanNatureTrigger output;
     private ServerPlayer player;
@@ -94,6 +95,7 @@ class GameplayAdvancementsTest {
         ServerConfig.ENABLE_WEIGHT = previousWeight;
         ServerConfig.ENABLE_SPLINT = previousSplint;
         ServerConfig.ENABLE_NUTRIENT_RESERVES = previousNutrition;
+        ServerConfig.ENABLE_HEAT_REWARMING = previousWarming;
         ModItems.BLOOD_BAG = previousBloodBag;
     }
 
@@ -224,7 +226,7 @@ class GameplayAdvancementsTest {
     @Test
     void hypothermiaDispatchesOnEntryRatherThanEveryTick() {
         var data = TemperatureModule.getOrCreateTemperatureData(player.getUUID());
-        data.setHeatScanCooldown(100);
+        ServerConfig.ENABLE_HEAT_REWARMING = () -> false;
         when(player.getTicksRequiredToFreeze()).thenReturn(140);
         when(player.getTicksFrozen()).thenReturn(100);
         TemperatureEventHandler.onPlayerTick(player);

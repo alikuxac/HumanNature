@@ -46,6 +46,7 @@ public class ServerConfig {
     public static Supplier<Boolean> ENABLE_DIGESTION_WINDOW = () -> true;
     public static Supplier<Integer> DIGESTION_INTERVAL_TICKS = () -> 30;
     public static Supplier<Boolean> ENABLE_OVEREATING_REFLEX = () -> true;
+    public static Supplier<Boolean> ENABLE_ADDON_OVEREATING_EXEMPTIONS = () -> true;
     public static Supplier<Boolean> ENABLE_INDIGESTION = () -> true;
     public static Supplier<Boolean> ENABLE_CALCIUM_HEALING = () -> true;
     public static Supplier<Double> CALCIUM_HEALING_MULTIPLIER = () -> 2.0;

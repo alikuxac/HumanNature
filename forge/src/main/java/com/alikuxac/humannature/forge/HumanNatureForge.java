@@ -2,6 +2,7 @@ package com.alikuxac.humannature.forge;
 
 import com.alikuxac.humannature.HumanNatureCommon;
 import com.alikuxac.humannature.command.HumanNatureCommands;
+import com.alikuxac.humannature.modules.consumption.ConsumptionCoordinator;
 import com.alikuxac.humannature.forge.config.ForgeConfig;
 import com.alikuxac.humannature.forge.event.ForgeHumanNatureEventBridge;
 import com.alikuxac.humannature.forge.init.ForgeCreativeTabs;
@@ -11,6 +12,7 @@ import com.alikuxac.humannature.forge.init.ForgeModItems;
 import com.alikuxac.humannature.forge.init.ForgeModPotions;
 import com.alikuxac.humannature.forge.init.ForgeModSounds;
 import com.alikuxac.humannature.forge.network.ForgeNetwork;
+import net.minecraft.core.component.DataComponents;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -22,6 +24,7 @@ public class HumanNatureForge {
     public HumanNatureForge(FMLJavaModLoadingContext context) {
         IEventBus modBus = context.getModEventBus();
         ForgeConfig.register(context);
+        ConsumptionCoordinator.INSTANCE.setFoodResolver((player, stack) -> stack.get(DataComponents.FOOD));
         HumanNatureCommon.init();
         ForgeModCriteria.register(modBus);
         ForgeNetwork.register();

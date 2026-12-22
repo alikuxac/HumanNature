@@ -2,6 +2,7 @@ package com.alikuxac.humannature.neoforge;
 
 import com.alikuxac.humannature.HumanNatureCommon;
 import com.alikuxac.humannature.command.HumanNatureCommands;
+import com.alikuxac.humannature.modules.consumption.ConsumptionCoordinator;
 import com.alikuxac.humannature.neoforge.config.NeoForgeConfig;
 import com.alikuxac.humannature.neoforge.event.NeoForgeHumanNatureEventBridge;
 import com.alikuxac.humannature.neoforge.init.NeoForgeCreativeTabs;
@@ -21,6 +22,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 public class HumanNatureNeoForge {
     public HumanNatureNeoForge(IEventBus modBus, ModContainer container) {
         NeoForgeConfig.register(container);
+        ConsumptionCoordinator.INSTANCE.setFoodResolver((player, stack) -> stack.getFoodProperties(player));
         HumanNatureCommon.init();
         NeoForgeModCriteria.register(modBus);
         NeoForgeHumanNatureEventBridge.register();

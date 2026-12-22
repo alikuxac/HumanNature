@@ -252,4 +252,9 @@ public class PhysiologyModule implements IHumanModule {
         PHYSIOLOGY_DATA.remove(playerId);
         ERUPTING_PLAYERS.remove(playerId);
     }
+
+    public static void clearAll() {
+        PHYSIOLOGY_DATA.clear();
+        ERUPTING_PLAYERS.clear();
+    }
 }

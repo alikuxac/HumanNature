@@ -1,6 +1,6 @@
 # Advancements
 
-Human Nature has nine advancements in one tab. Both loaders use `humannature:gameplay_event`, with data files in `common/src/main/resources/data/humannature/advancement/`.
+Human Nature 0.5.0 has nine advancements in one tab. Both loaders use `humannature:gameplay_event`, with data files in `common/src/main/resources/data/humannature/advancement/`.
 
 ## Milestones
 
@@ -23,7 +23,7 @@ Some conditions need more than the action listed above:
 - **Iron Bones** requires calcium to have sped up natural healing for that fracture. The buff may expire before healing finishes. A splint cure, death or clearing the fracture with a command resets eligibility.
 - **Pack Mule** checks equipped armor on login and equipment changes against the enchantment's registry max level. Armor carried in the inventory does not count.
 - **Life Giver** excludes self-transfusion, drawing from a teammate, incompatible blood and transfusions that cannot raise the recipient's blood volume.
-- **Balanced Diet** is awarded when eating fills the last nutrient reserve to 100.
+- **Balanced Diet** is awarded when a serving fills the last nutrient reserve to 100. Item use and confirmed block servings share this check. Addon replacements from `NutritionConsumptionEvent` count; direct nutrient accessor changes do not run the check.
 
 ## Datapack Criteria
 
@@ -48,8 +48,8 @@ Titles and descriptions use `advancements.humannature.<id>.title` / `.descriptio
 
 ## Verification
 
-```
-rtk .\gradlew.bat :common:test :forge:build :neoforge:build
+```powershell
+.\gradlew.bat :common:test :forge:build :neoforge:build
 ```
 
 On each loader, join a survival world and press `L` to check the tree. Test the milestone conditions and exclusions above, then reconnect and run `/reload`. Check that progress is saved and no errors appear in the log.

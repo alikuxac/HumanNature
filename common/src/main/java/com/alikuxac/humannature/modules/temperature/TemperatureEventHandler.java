@@ -4,6 +4,7 @@ import com.alikuxac.humannature.HumanNatureCommon;
 import com.alikuxac.humannature.api.event.HumanNatureEvents;
 import com.alikuxac.humannature.api.event.HypothermiaEvent;
 import com.alikuxac.humannature.config.ServerConfig;
+import com.alikuxac.humannature.modules.environment.NearbyHeatSources;
 import com.alikuxac.humannature.advancement.HumanNatureAdvancements;
 import com.alikuxac.humannature.modules.physiology.PhysiologyModule;
 import com.alikuxac.humannature.modules.physiology.PlayerPhysiologyData;
@@ -18,8 +19,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BiomeTags;
-import net.minecraft.tags.BlockTags;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -35,10 +34,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 public class TemperatureEventHandler {
 
@@ -96,18 +92,11 @@ public class TemperatureEventHandler {
 
         PlayerTemperatureData data = TemperatureModule.getOrCreateTemperatureData(player.getUUID());
 
-        data.decrementHeatScanCooldown();
         data.decrementSteamSoundCooldown();
         data.decrementStumbleCooldown();
         data.decrementInternalWarmingTicks();
 
-        if (data.getHeatScanCooldown() <= 0) {
-            boolean nearHeat = scanForNearbyHeatSources(player);
-            data.setNearHeatSource(nearHeat);
-            data.setHeatScanCooldown(20);
-        } else if (player.isOnFire() || player.isInLava()) {
-            data.setNearHeatSource(true);
-        }
+        data.setNearHeatSource(NearbyHeatSources.forTemperature(player));
 
         if (data.isNearHeatSource()) {
             handleHeatRewarmingTick(player, data);
@@ -341,38 +330,11 @@ public class TemperatureEventHandler {
     }
 
     public static boolean scanForNearbyHeatSources(Player player) {
-        if (player.isOnFire() || player.isInLava()) return true;
-
-        Level level = player.level();
-        BlockPos playerPos = player.blockPosition();
-        int radius = (int) Math.round(ServerConfig.HEAT_SOURCE_RADIUS.get());
-        int radiusY = Math.min(radius, 2);
-
-        for (BlockPos pos : BlockPos.betweenClosed(
-                playerPos.offset(-radius, -radiusY, -radius),
-                playerPos.offset(radius, radiusY, radius))) {
-            BlockState state = level.getBlockState(pos);
-            if (isHeatSourceBlock(state)) {
-                return true;
-            }
-        }
-        return false;
+        return NearbyHeatSources.forTemperature(player);
     }
 
     public static boolean isHeatSourceBlock(BlockState state) {
-        if (state.is(BlockTags.CAMPFIRES) && state.hasProperty(CampfireBlock.LIT) && state.getValue(CampfireBlock.LIT)) {
-            return true;
-        }
-        if (state.hasProperty(BlockStateProperties.LIT) && state.getValue(BlockStateProperties.LIT)) {
-            return true;
-        }
-        if (state.is(Blocks.LAVA) || state.getFluidState().is(FluidTags.LAVA)) {
-            return true;
-        }
-        if (state.is(Blocks.FIRE) || state.is(Blocks.SOUL_FIRE) || state.is(Blocks.MAGMA_BLOCK)) {
-            return true;
-        }
-        return false;
+        return NearbyHeatSources.isHeatSource(state);
     }
 
     public static int countLeatherPieces(Player player) {

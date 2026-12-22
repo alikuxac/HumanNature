@@ -100,6 +100,7 @@ For detailed module specifications, refer to:
 - [Injury System Documentation](docs/INJURY_SYSTEM.md)
 - [Physiology System Documentation](docs/PHYSIOLOGY_SYSTEM.md)
 - [Temperature System Documentation](docs/TEMPERATURE_SYSTEM.md)
+- [Shared Heat Sources & Addon Tags](docs/HEAT_SOURCES.md)
 - [Weight & Encumbrance System Documentation](docs/WEIGHT_SYSTEM.md)
 
 ---

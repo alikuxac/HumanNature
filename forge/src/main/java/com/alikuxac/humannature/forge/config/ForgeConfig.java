@@ -139,6 +139,9 @@ public class ForgeConfig {
         ForgeConfigSpec.BooleanValue enableOvereatingReflex = serverBuilder
                 .comment("Enable overeating hiccups, speed debuff, and vomiting reflex when gorging food")
                 .define("enableOvereatingReflex", true);
+        ForgeConfigSpec.BooleanValue enableAddonOvereatingExemptions = serverBuilder
+                .comment("Allow addon policies to exempt one confirmed full serving from new overeating penalties")
+                .define("enableAddonOvereatingExemptions", true);
         ForgeConfigSpec.BooleanValue enableIndigestion = serverBuilder
                 .comment("Enable indigestion accumulation and stomach ache from raw/rotten meat")
                 .define("enableIndigestion", true);
@@ -364,6 +367,7 @@ public class ForgeConfig {
         ServerConfig.ENABLE_DIGESTION_WINDOW = safe(SERVER_SPEC, enableDigestionWindow, true);
         ServerConfig.DIGESTION_INTERVAL_TICKS = safe(SERVER_SPEC, digestionIntervalTicks, 30);
         ServerConfig.ENABLE_OVEREATING_REFLEX = safe(SERVER_SPEC, enableOvereatingReflex, true);
+        ServerConfig.ENABLE_ADDON_OVEREATING_EXEMPTIONS = safe(SERVER_SPEC, enableAddonOvereatingExemptions, true);
         ServerConfig.ENABLE_INDIGESTION = safe(SERVER_SPEC, enableIndigestion, true);
         ServerConfig.ENABLE_CALCIUM_HEALING = safe(SERVER_SPEC, enableCalciumHealing, true);
         ServerConfig.CALCIUM_HEALING_MULTIPLIER = safe(SERVER_SPEC, calciumHealingMultiplier, 2.0);

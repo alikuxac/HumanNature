@@ -5,6 +5,7 @@ import com.alikuxac.humannature.advancement.HumanNatureAdvancements;
 import com.alikuxac.humannature.api.event.HumanNatureEvents;
 import com.alikuxac.humannature.api.event.NutritionConsumptionEvent;
 import com.alikuxac.humannature.api.nutrition.NutritionValues;
+import com.alikuxac.humannature.api.consumption.ConsumptionContext;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
@@ -21,6 +22,14 @@ public final class NutritionEventHandler {
     }
 
     public static void handleItemConsumption(Player player, ItemStack stack) {
+        handleConsumption(player, stack, null);
+    }
+
+    public static void handleConsumption(ConsumptionContext context) {
+        handleConsumption(context.getPlayer(), context.getStack(), context);
+    }
+
+    private static void handleConsumption(Player player, ItemStack stack, ConsumptionContext context) {
         if (!isEnabled()) return;
         if (player == null || player.level().isClientSide() || player.isCreative() || player.isSpectator()) return;
         if (stack == null || stack.isEmpty()) return;
@@ -30,8 +39,9 @@ public final class NutritionEventHandler {
 
         NutritionValues defaults = FoodNutritionReloadListener.INSTANCE.get(stack.getItem());
         if (defaults == null) defaults = ZERO_GAINS;
-        NutritionConsumptionEvent event = HumanNatureEvents.postNutritionConsumption(
-                new NutritionConsumptionEvent(player, stack, defaults));
+        NutritionConsumptionEvent event = HumanNatureEvents.postNutritionConsumption(context == null
+                ? new NutritionConsumptionEvent(player, stack, defaults)
+                : new NutritionConsumptionEvent(context, defaults));
         NutritionValues values = event.getValues();
         data.modifyCalcium(values.calcium());
         data.modifyCarbohydrates(values.carbohydrates());

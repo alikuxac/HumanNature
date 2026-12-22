@@ -2,6 +2,8 @@ package com.alikuxac.humannature.api.impl;
 
 import com.alikuxac.humannature.api.HumanNatureAPI;
 import com.alikuxac.humannature.api.blood.IBloodAccessor;
+import com.alikuxac.humannature.api.consumption.IConsumptionAccessor;
+import com.alikuxac.humannature.modules.consumption.ConsumptionCoordinator;
 import com.alikuxac.humannature.api.injury.IInjuryAccessor;
 import com.alikuxac.humannature.api.nutrition.INutritionAccessor;
 import com.alikuxac.humannature.api.temperature.ITemperatureAccessor;
@@ -37,6 +39,11 @@ public class HumanNatureAPIImpl extends HumanNatureAPI {
     @Override
     public IBloodAccessor getBlood() {
         return blood;
+    }
+
+    @Override
+    public IConsumptionAccessor getConsumption() {
+        return ConsumptionCoordinator.INSTANCE;
     }
 }
 

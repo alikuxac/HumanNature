@@ -2,6 +2,8 @@ package com.alikuxac.humannature.neoforge.event;
 
 import com.alikuxac.humannature.HumanNatureCommon;
 import com.alikuxac.humannature.config.ServerConfig;
+import com.alikuxac.humannature.modules.consumption.ConsumptionCoordinator;
+import com.alikuxac.humannature.modules.environment.NearbyHeatSources;
 import com.alikuxac.humannature.modules.injury.InjuryEventHandler;
 import com.alikuxac.humannature.modules.physiology.PhysiologyEventHandler;
 import com.alikuxac.humannature.modules.physiology.FoodNutritionReloadListener;
@@ -34,6 +36,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.minecraft.world.InteractionHand;
@@ -47,6 +50,12 @@ import java.util.UUID;
 
 @EventBusSubscriber(modid = HumanNatureCommon.MOD_ID)
 public class NeoForgeEvents {
+
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        ConsumptionCoordinator.INSTANCE.stopServer(event.getServer());
+        NearbyHeatSources.invalidateAll();
+    }
 
     @SubscribeEvent
     public static void onDatapackSync(OnDatapackSyncEvent event) {
@@ -129,6 +138,7 @@ public class NeoForgeEvents {
     @SubscribeEvent
     public static void onLivingDeath(LivingDeathEvent event) {
         if (event.getEntity() instanceof Player player) {
+            ConsumptionCoordinator.INSTANCE.resetAfterDeath(player);
             UUID playerId = player.getUUID();
             WAS_SLEEPING.remove(playerId);
             CONSECUTIVE_SLEEP_TICKS.remove(playerId);
@@ -147,6 +157,7 @@ public class NeoForgeEvents {
     @SubscribeEvent
     public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
         Player player = event.getEntity();
+        ConsumptionCoordinator.INSTANCE.resetAfterDeath(player);
         UUID playerId = player.getUUID();
         WAS_SLEEPING.remove(playerId);
         CONSECUTIVE_SLEEP_TICKS.remove(playerId);
@@ -169,6 +180,8 @@ public class NeoForgeEvents {
 
     @SubscribeEvent
     public static void onPlayerClone(PlayerEvent.Clone event) {
+        ConsumptionCoordinator.INSTANCE.clear(event.getOriginal());
+        ConsumptionCoordinator.INSTANCE.clear(event.getEntity());
         if (event.isWasDeath()) {
             Player player = event.getEntity();
             UUID playerId = player.getUUID();
@@ -192,6 +205,7 @@ public class NeoForgeEvents {
     @SubscribeEvent
     public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         Player player = event.getEntity();
+        ConsumptionCoordinator.INSTANCE.clear(player);
         UUID playerId = player.getUUID();
         WAS_SLEEPING.remove(playerId);
         CONSECUTIVE_SLEEP_TICKS.remove(playerId);
@@ -242,6 +256,7 @@ public class NeoForgeEvents {
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         Player player = event.getEntity();
         if (player.level().isClientSide()) return;
+        ConsumptionCoordinator.INSTANCE.tick(player);
         UUID playerId = player.getUUID();
 
         Vec3 currentPos = player.position();
@@ -306,14 +321,14 @@ public class NeoForgeEvents {
     public static void onItemUseStart(LivingEntityUseItemEvent.Start event) {
         if (!(event.getEntity() instanceof Player player)) return;
         if (player.level().isClientSide()) return;
-        PhysiologyEventHandler.onItemUseStart(player, event.getItem());
+        ConsumptionCoordinator.INSTANCE.startItem(player, event.getItem());
     }
 
     @SubscribeEvent
     public static void onItemUseStop(LivingEntityUseItemEvent.Stop event) {
         if (!(event.getEntity() instanceof Player player)) return;
         if (player.level().isClientSide()) return;
-        PhysiologyEventHandler.onItemUseStop(player);
+        ConsumptionCoordinator.INSTANCE.stopItem(player);
     }
 
     @SubscribeEvent
@@ -321,9 +336,7 @@ public class NeoForgeEvents {
         if (!(event.getEntity() instanceof Player player)) return;
         if (player.level().isClientSide()) return;
 
-        InjuryEventHandler.handleItemConsumption(player, event.getItem());
-        PhysiologyEventHandler.handleItemConsumption(player, event.getItem());
-        TemperatureEventHandler.handleItemConsumption(player, event.getItem());
+        ConsumptionCoordinator.INSTANCE.finishItem(player, event.getItem());
     }
 
     @SubscribeEvent

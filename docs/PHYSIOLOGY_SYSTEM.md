@@ -1,8 +1,6 @@
 # Physiology System
 
-The physiology module handles sleep, stamina, digestion, stress and blood loss. It also lets Poison and Wither build up before they take effect.
-
----
+The physiology module handles sleep, stamina, digestion, nutrient reserves, stress and blood loss. Poison and Wither build up before they take effect. Values below use the default settings in Human Nature 0.5.0.
 
 ## Mechanics
 
@@ -19,15 +17,15 @@ The server tracks consecutive awake ticks for survival and adventure players out
 | **3+ Days** | 72,000+ | 100.0% | Complete exhaustion (2x toxin vulnerability) |
 
 #### Involuntary Darkness Blinks
-At 80% fatigue, moving players trigger a 1-second (20-tick) Darkness blink every 300 to 800 ticks (15 to 40 seconds). Stationary players do not blink.
 
----
+At 80% fatigue, moving players trigger a 1-second (20-tick) Darkness blink every 300 to 800 ticks (15 to 40 seconds). Stationary players do not blink.
 
 ### Toxin Buildup (Poison & Wither)
 
 Incoming `minecraft:poison` and `minecraft:wither` attacks add to a hidden 0–100% buildup gauge instead of applying immediate status effects. Other status effects apply normally.
 
 #### Buildup Calculation
+
 Each exposure adds buildup based on effect duration and amplifier, with a minimum of 25%:
 
 $$\text{BaseValue} = \max(\text{baseHit}, \min(100, \text{durationFactor} \times \text{amplifierFactor}))$$
@@ -41,24 +39,28 @@ $$\Delta\text{Buildup} = \text{BaseValue} \times \left(1.0 + \frac{\text{Fatigue
 - **Combined vulnerability**: A player both fully exhausted and fractured accumulates toxins 3.0x faster.
 
 #### Effect Trigger
+
 At 100% buildup, Poison or Wither applies with the accumulated duration and amplifier. The gauge then resets to 0%.
 
 #### Buildup Decay
+
 After 80 ticks (4 seconds) without new toxin hits, buildup drains at 2.0% per second.
 
-Resting (sleeping or crouching while still) or standing within 2 blocks of heat sources (fire, soul fire, campfires, lava, magma blocks) triples decay to 6.0% per second.
+Resting (sleeping or crouching while still) or nearby heat triples decay to 6.0 percentage points per second. Heat and rest use the same multiplier; resting beside a fire still gives 3x decay. Nutrient bonuses apply afterward.
+
+Heat includes lit campfires, furnaces, blast furnaces, smokers and Farmer's Delight stoves, plus fire, soul fire, lava, magma and tagged blocks. The toxin check covers two blocks horizontally, one below and two above. It works with the temperature module disabled. See [Shared Heat Sources](HEAT_SOURCES.md) for tags and cache timing.
 
 #### Treatment Items
+
 - **Milk Bucket**: Clears 100% of accumulated buildup.
 - **Honey Bottle**: Reduces current buildup by 50%.
-
----
 
 ### Physical Exertion & Stamina
 
 Physical actions drain stamina from a 0–100% capacity gauge. Reaching 100% exertion triggers muscle failure.
 
 #### Exertion Triggers & Costs
+
 - **Continuous Mining / Chopping**: Breaking blocks continuously adds 0.5% exertion per tick, triggering muscle failure at 10 seconds (200 ticks). Mining actions count at most once per tick.
 - **Sprinting**: Adds 0.08% exertion per tick (~1.6% per second), depleting full stamina in ~60 seconds.
 - **Consecutive Jumping**:
@@ -71,6 +73,7 @@ Physical actions drain stamina from a 0–100% capacity gauge. Reaching 100% exe
 - **Heavy-Load Heat Stress**: Moving while overburdened ($\ge 85\%$ carry load) in hot biomes (Nether, Badlands, Desert) adds $+0.10\%$ exertion per tick, accelerating stamina depletion alongside rising core body temperature.
 
 #### Muscle Failure Threshold
+
 At 100% exertion:
 - **Attack Speed**: -50% (`generic.attack_speed`).
 - **Mining Speed**: -50% block break speed.
@@ -78,73 +81,100 @@ At 100% exertion:
 - **Jumping**: Sets vertical jump velocity to zero and applies a -100% modifier to `generic.jump_strength`.
 
 #### Stamina Recovery
+
 - **Stationary Rest**: Standing still on ground (`!isMoving && onGround`) without mining or jumping for 3.5 seconds (70 ticks) restores full stamina and clears muscle failure.
 - **Walking Decay**: Moving without sprinting or muscle failure clears exertion at 0.2% per tick (4.0% per second).
-
----
 
 ### Swimming Cramps
 
 #### Triggers & Consequences
+
 - **Trigger**: Swimming or diving continuously for more than 30 seconds (600 ticks) triggers a leg cramp.
 - **Speed Penalty**: Reduces horizontal swimming speed by 40%.
 - **Audio Feedback**: Plays water struggle and pain sounds.
 
 #### Recovery
+
 - Move onto dry ground (`!isInWater && onGround`) or enter a vehicle.
 - Resting on land or in a boat for 3 seconds (60 ticks) clears the cramp.
-
----
 
 ### Digestion & Overeating
 
 #### Digestion Buffer
-- Food points and saturation enter a queue instead of filling the hunger bar immediately.
-- Hunger and saturation are recorded when eating starts. A full hunger bar ($\ge 20$) at that point counts as overeating, even before vanilla adds food points.
-- Digestion restores 1 hunger point (and proportional saturation) every 1.5 seconds (30 ticks) until the queue empties.
+
+Half the food's hunger points, rounded up, and 30% of its saturation apply immediately. The remaining hunger and saturation enter the digestion buffer. Digestion absorbs 1 buffered hunger point and proportional saturation every 1.5 seconds (30 ticks).
+
+For item use, Nature captures the original stack, food properties, hunger and saturation when use starts. A block adapter captures them immediately before eating a serving. Both routes apply the same consumption effects once. A full hunger bar ($\ge 20$) in that snapshot counts as overeating. Addons that feed the player from a block must use the [consumption accessor](API.md#3-consumption-iconsumptionaccessor).
 
 #### Overeating & Vomit Reflex
+
 - Eating with a full stomach causes:
   - **1st–2nd overeat**: Triggers hiccup/burp audio and a -15% movement slowdown.
   - **3rd consecutive overeat**: Triggers the vomit reflex. The player drops regurgitated food items, loses 5 hunger points (down to a minimum of 10), clears buffered digestion, and receives `Nausea` for 2 seconds.
 
-#### Indigestion from Raw & Spoiled Meat
-- Consuming raw chicken or rotten flesh adds +35% to an indigestion gauge (0–100%).
+An addon can exempt one confirmed serving from the new overeating count and penalty. This requires `physiology.enableAddonOvereatingExemptions = true` and a matching addon policy. The exemption leaves earlier counters and penalties in place. Nutrients, digestion and food responses still apply. Nature supplies the policy API; an addon must register the effect check, such as a Nourishment check.
+
+#### Indigestion and Food Responses
+
+Without an addon override, each serving changes the indigestion gauge (0–100) as follows:
+
+| Serving | Indigestion points |
+| --- | --- |
+| Rotten flesh | +45 |
+| Raw chicken | +40 |
+| Raw beef, porkchop, mutton, rabbit or poisonous potato | +25 |
+| Milk bucket | -100 |
+| Honey bottle | -30 |
+
 - At $\ge 50\%$ indigestion, the player gets stomach cramps and rumbling, with increased hunger drain (+0.025 exhaustion/tick).
 - Indigestion decays at 1% every 40 ticks (2 seconds), tracked by a dedicated per-player counter.
-- Milk clears 100% of accumulated indigestion; honey clears 30%.
+
+Addons can register a food-response provider to replace the indigestion change and blood-recovery boost for a serving. Nutrient gains still come from food datapacks and the nutrition event. See [Food Responses](API.md#food-responses-and-natural-blood-recovery).
+
+#### Nutrient Reserves
+
+Calcium, carbohydrates and vitamins each range from 0 to 100. A serving adds its food datapack gains immediately, independently of the digestion buffer. Each reserve loses 1 point every 600 ticks (30 seconds).
+
+| Reserve | Bonus at 100 points |
+| --- | --- |
+| Calcium | 25% faster fracture healing, +2 safe-fall blocks, 25% less fall damage |
+| Carbohydrates | Exertion capacity rises from 100 to 150 |
+| Vitamins | 50% less cold buildup, 2x toxin decay |
+
+Bonuses scale with the reserve level. Empty reserves give no bonus. Configure them under `[physiology.nutrition]`. Food gains use [nutrition datapacks](API.md#food-datapacks-041), and [JEI](JEI.md) can display their values.
 
 #### Osteogenesis Buff
+
 Consuming Milk, Bone Broth, or `#humannature:calcium_foods` grants **Osteogenesis** for 3 minutes (3,600 ticks):
 - **Healing speed**: Splinted fractures heal $2.0\times$ faster (`ServerConfig.CALCIUM_HEALING_MULTIPLIER`), stacking with the splint tier multiplier.
 - **Instant reduction**: Eating calcium food with a splinted fracture immediately cuts remaining healing time by $35\%-50\%$.
 - **Requirement**: Fractures must be splinted to receive this bonus.
 
 #### Health Regeneration While Injured
+
 - Active bone fractures cancel passive food-based health regeneration (`amount <= 1.0F`).
 - Healing potions, golden apples, regeneration beacons, and resting/crouching recovery still work.
-
----
 
 ### Panic & Stress
 
 #### Deep Underground Claustrophobia
+
 - **Trigger**: Spending more than 5 seconds (100 ticks) at $Y < 0$ in absolute darkness (0 lux).
 - **Symptoms**: Heart rate increases (+45 BPM), heartbeat audio plays, and ambient sounds are muffled.
 - **Aim Tremor**: Drawing a bow or crossbow while panicking shakes the camera (~4.5–9.6 Hz, ~1.35° pitch/yaw displacement).
 
 #### Calming Down
+
 - Panic drops immediately and heart rate normalizes when:
   1. Holding a light-emitting item (torch, lantern, soul lantern) in either hand.
   2. Standing in ambient light (> 0 lux) or near any lit block.
   3. Standing within 8 blocks of an active Jukebox playing music.
   4. Staying within 10 blocks of an owned tamed pet (wolf, cat, parrot).
 
----
-
 ### Pain Shock & Adrenaline Surge
 
 #### Adrenaline Surge
+
 - **Trigger**: Sustaining a severe Tier 2 bone fracture (both legs broken from high falls, or severe torso trauma).
 - For 4 seconds (80 ticks), adrenaline:
   - Temporarily suppresses the -85% limping penalty.
@@ -152,12 +182,11 @@ Consuming Milk, Bone Broth, or `#humannature:calcium_foods` grants **Osteogenesi
   - Spikes heart rate to 170–190+ BPM (+60 BPM surge).
 
 #### Pain Shock & Collapse
+
 - When the 4-second surge ends:
   - Screen goes dark (`Darkness` and `Blindness` for 1.5–2s).
   - Muscle failure begins (100% exertion, 0 stamina).
   - Tier 2 injury penalties return in the same tick.
-
----
 
 ### Blood Volume & Bleeding
 
@@ -216,13 +245,16 @@ When not bleeding and with hunger $\ge 18$ (9 drumsticks), blood replenishes nat
 - **Nutritional boost**: Eating Beef, Cooked Beef, or drinking Bone Broth grants a 60-second (1,200 ticks) boost, increasing recovery to 3 ml/tick (+60 ml/s).
 - **Milk hydration**: Drinking a Milk Bucket instantly restores 500 ml of blood.
 
----
+The meat/broth boost is granted only when the player has at least 18 hunger and is not bleeding. The timer refreshes to the longer of its remaining duration and the new grant; repeated servings do not add time or multiply recovery again. It saves on a grant and logout, counts down during blood-system ticks, and resets on death or respawn.
+
+Addon food responses and `grantBloodRecoveryBoost` use the same timer, capped at `ServerConfig.BLOOD_MEAT_BOOST_DURATION_TICKS` (1,200 by default) and an absolute 72,000 ticks. The API operation changes the timer only. The normal blood tick rechecks hunger and bleeding before restoring blood.
 
 ### Blood Transfusions
 
 Blood Bags (`humannature:blood_bag`) store the donor's blood type and volume. Empty bags stack to 16; filled bags have stack size 1.
 
 #### Bag Capacity & Transfer Limits
+
 - **Capacity**: 1,000 ml maximum.
 - **Transfer step**: 500 ml per extraction or transfusion.
 - **Safe extraction floor**: Donors must have $> 3,500$ ml blood. Extraction attempts at or below 3,500 ml fail to prevent donor collapse.
@@ -262,11 +294,10 @@ Incompatible blood causes:
 - Inflicts 6.0 magic damage directly to the recipient.
 - Applies Nausea II for 15 seconds (300 ticks), Slowness III for 15 seconds (300 ticks), and Blindness I for 5 seconds (100 ticks).
 
----
-
 ### HUD & Diagnostic Screen
 
 #### HUD Modes
+
 The HUD has six modes:
 - `OFF`: Hides the overlay.
 - `PHYSIOLOGY`: Displays fatigue, toxicity, heart rate, stamina, and digestion.
@@ -283,163 +314,136 @@ The HUD has six modes:
   - `Weight`: `Weight: %s/%skg (%s %s)` (current/max load and encumbrance tier).
 
 #### Auto-Hide Healthy HUD (`ClientConfig.AUTO_HIDE_HEALTHY_HUD`)
+
 Hides the overlay when all of these conditions are met:
 - Rested (`fatigueScore <= 0.0f`), no toxins (`toxinBuildup <= 0.0f`), and full stamina (`exertionScore <= 0.0f`).
 - No active muscle failure, cramps, panic, or adrenaline surge.
 - Normal temperature, light/normal encumbrance, and no limb injuries.
 
 #### Temporary HUD Indicators
+
 - **Stamina Crosshair Arc**: When stamina drops below 100%, a radial arc renders right of the crosshair (radius 19–23 px, angle -55° to +55°). Fades out over 1.5 seconds once stamina reaches 100%.
   - **Colors**: `#FFD23F` (yellow, normal), `#FF7043` (orange, < 25%), pulsing `#FF0000` (red, muscle failure), `#00E5FF` (cyan, swimming cramp).
 - **Toxin Buildup Bar**: When toxin buildup exceeds 0%, renders a horizontal bar above the hotbar (green for Poison, purple for Wither).
 
 #### Body Diagnostics Screen (`H` Key)
+
 The diagnostic screen shows:
 - Clickable body regions with fracture, injury severity, and splint status.
 - Heart rate, fatigue, muscle status, and digestion buffer.
 - Press `E` (the Inventory key) to return to the player inventory.
 - Text in 7 locales (`en_us`, `vi_vn`, `zh_cn`, `ru_ru`, `es_es`, `pt_br`, `de_de`).
 
----
-
 ### Sleep, Death & Disconnects
 
 - **Sleeping through the night**: Sleeping in a bed for at least 90 ticks resets awake ticks, fatigue, exertion, and cramps to 0.
-- **Death & respawn**: Resets awake ticks, fatigue score, active toxin buildup, eruption flags, muscle failure, and cramps. Clears cached food snapshots.
-- **Disconnect**: Clears cached food snapshots for the player.
-
----
+- **Death & respawn**: Resets awake ticks, fatigue score, active toxin buildup, eruption flags, muscle failure, cramps and the blood-recovery boost. Invalidates pending consumption tokens and cached heat results.
+- **Disconnect**: Saves blood data, including the boost timer, and invalidates pending consumption tokens and cached heat results.
+- **Datapack reload**: Replaces food nutrition entries and invalidates pending consumption tokens and all cached heat results.
 
 ## Configuration
 
 ### Server (`humannature-server.toml`)
 
-Set `enablePhysiology = true` under `[general]` to enable sleep deprivation, stamina and toxin buildup.
+Set `enablePhysiology = true` under `[general]` to enable the module. The tables below list registered TOML keys for both loaders.
 
-Core settings under `[physiology]`:
+Sleep and toxins, under `[physiology]`:
 
-```toml
-[physiology]
-    # Enable sleep deprivation and fatigue buildup over time
-    enableSleepDeprivation = true
-    # Ticks of being awake required to reach 100% fatigue (72000 ticks = 3 in-game days)
-    # Range: 20 ~ 720000
-    sleepDeprivationFullFatigueTicks = 72000
-    # Enable soulslike bad effect (poison/wither) buildup and transient gauge
-    enableToxinBuildup = true
-    # Enable physical exertion and muscle failure from continuous mining and sprinting
-    enablePhysicalExertion = true
-    # Ticks of continuous chopping or mining required to trigger muscle failure (200 ticks = 10s)
-    exertionContinuousMiningTicks = 200
-    # Ticks standing still without actions to recover 100% muscle capacity (70 ticks = 3.5s)
-    exertionRestRecoveryTicks = 70
-    # Attack speed penalty fraction during muscle failure (0.50 = -50%)
-    exertionAttackSpeedPenalty = 0.50
-    # Mining break speed penalty fraction during muscle failure (0.50 = -50%)
-    exertionMiningSpeedPenalty = 0.50
-    # Stamina / exertion drain per tick while sprinting (0.08 = ~1.6% per sec, ~60s to deplete)
-    exertionSprintDrainPerTick = 0.08
+| Key | Default | Effect |
+| --- | --- | --- |
+| `enableSleepDeprivation` | `true` | Track awake time and fatigue. |
+| `sleepDeprivationFullFatigueTicks` | `72000` | Awake ticks to reach full fatigue; range 20–720000. |
+| `sleepFatigueBlinkThreshold` | `0.80` | Fatigue fraction at which blinks begin. |
+| `sleepFatigueBlinkMinIntervalTicks` | `300` | Minimum ticks between blinks. |
+| `sleepFatigueBlinkMaxIntervalTicks` | `800` | Maximum ticks between blinks. |
+| `enableToxinBuildup` | `true` | Accumulate Poison and Wither before applying them. |
+| `toxinBaseBuildupPerHit` | `25.0` | Minimum buildup points per exposure. |
+| `toxinDecayDelayTicks` | `80` | Delay after exposure before decay starts. |
+| `toxinDecayRatePerSecond` | `2.0` | Buildup points removed per second. |
+| `toxinRestingHeatDecayMultiplier` | `3.0` | One multiplier for rest or nearby heat. |
+| `enableToxinFatigueScaling` | `true` | Increase buildup with fatigue. |
+| `toxinFractureBuildupMultiplier` | `1.5` | Buildup multiplier while fractured. |
 
-    # Enable temporary swimming cramps from prolonged continuous swimming/diving
-    enableSwimmingCramps = true
-    # Ticks of continuous swimming before leg cramp occurs (600 ticks = 30s)
-    swimmingCrampThresholdTicks = 600
-    # Swimming speed penalty fraction during cramp (0.40 = -40%)
-    swimmingCrampSpeedPenalty = 0.40
-    # Ticks resting on land or boat to recover from leg cramp (60 ticks = 3s)
-    swimmingCrampRecoveryTicks = 60
+Stamina and swimming, also under `[physiology]`:
 
-    # Enable gradual digestion absorption window for eaten food
-    enableDigestionWindow = true
-    # Interval in ticks between digestion nutrition absorption (30 ticks = 1.5s)
-    digestionIntervalTicks = 30
-    # Enable overeating hiccups, speed debuff, and vomiting reflex when gorging food
-    enableOvereatingReflex = true
-    # Enable indigestion accumulation and stomach ache from raw/rotten meat
-    enableIndigestion = true
-    # Enable calcium absorption from bone broth and milk accelerating bone healing
-    enableCalciumHealing = true
-    # Healing rate multiplier for Tier 1 fractures with active calcium buff
-    calciumHealingMultiplier = 2.0
+| Key | Default | Effect |
+| --- | --- | --- |
+| `enablePhysicalExertion` | `true` | Enable exertion and muscle failure. |
+| `exertionContinuousMiningTicks` | `200` | Continuous mining ticks to muscle failure. |
+| `exertionRestRecoveryTicks` | `70` | Idle ticks on the ground for full recovery. |
+| `exertionAttackSpeedPenalty` | `0.50` | Attack speed reduction during muscle failure. |
+| `exertionMiningSpeedPenalty` | `0.50` | Mining speed reduction during muscle failure. |
+| `exertionSprintDrainPerTick` | `0.08` | Exertion points added per sprinting tick. |
+| `enableSwimmingCramps` | `true` | Enable cramps during prolonged swimming. |
+| `swimmingCrampThresholdTicks` | `600` | Swimming ticks before a cramp. |
+| `swimmingCrampSpeedPenalty` | `0.40` | Horizontal swim speed reduction. |
+| `swimmingCrampRecoveryTicks` | `60` | Rest ticks on land or in a vehicle to clear a cramp. |
 
-    # Enable underground claustrophobia panic, heart rate spike, and aim tremor in dark caves (Y < 0, 0 lux)
-    enableClaustrophobiaPanic = true
-    # Ticks in pitch dark deep underground before panic triggers (100 ticks = 5s)
-    panicThresholdTicks = 100
+Digestion and stress, also under `[physiology]`:
 
-    # Enable 4-second adrenaline surge burst upon severe bone fracture
-    enableAdrenalineSurge = true
-    # Duration in ticks of the adrenaline surge (80 ticks = 4.0s)
-    adrenalineSurgeDurationTicks = 80
+| Key | Default | Effect |
+| --- | --- | --- |
+| `enableDigestionWindow` | `true` | Buffer part of the food's hunger and saturation. |
+| `digestionIntervalTicks` | `30` | Ticks between digestion steps. |
+| `enableOvereatingReflex` | `true` | Enable overeating counts, slowing and vomiting. |
+| `enableAddonOvereatingExemptions` | `true` | Allow registered addon policies to exempt one serving. |
+| `enableIndigestion` | `true` | Apply food-response indigestion changes and cramps. |
+| `enableCalciumHealing` | `true` | Enable the Osteogenesis food buff. |
+| `calciumHealingMultiplier` | `2.0` | Healing multiplier while the calcium buff applies. |
+| `enableClaustrophobiaPanic` | `true` | Enable panic in dark caves below Y=0. |
+| `panicThresholdTicks` | `100` | Ticks in darkness before panic. |
+| `enableAdrenalineSurge` | `true` | Enable the surge after severe fractures. |
+| `adrenalineSurgeDurationTicks` | `80` | Surge duration. |
 
-    # Enable blood circulation, hemorrhage, and transfusion system
-    enableBloodSystem = true
-    # Blood volume delta required before dispatching a network sync packet to client (ml)
-    bloodSyncDeltaThreshold = 25
-    # Natural blood recovery per second when well-fed (>= 18 hunger)
-    bloodNaturalRegenPerSec = 2
-    # Blood volume regenerated per tick when well-fed (>= 18 hunger)
-    bloodRegenPerTick = 1
-    # Blood volume restored immediately upon drinking a Milk Bucket (ml)
-    bloodMilkRestoreAmount = 500
-    # Blood regeneration multiplier when boosted by meat/bone broth
-    bloodMeatBoostMultiplier = 3
-    # Duration in ticks of the blood regeneration boost from meat/bone broth (1200 ticks = 60s)
-    bloodMeatBoostDurationTicks = 1200
-    # Minimum safe health floor below which blood loss cannot reduce max health
-    bloodSafeMinHealth = 4.0
-    # Bleeding rate per second for Tier 1 minor bleeding (ml/s)
-    bleedingTier1LossPerSec = 2
-    # Bleeding rate per second for Tier 2 arterial bleeding (ml/s)
-    bleedingTier2LossPerSec = 20
-    # Bleeding rate per second for Tier 3 massive bleeding (ml/s)
-    bleedingTier3LossPerSec = 40
-    # Enable craftable cloth bandages
-    enableClothBandage = true
-    # Enable craftable blood bags and transfusion mechanics
-    enableBloodBag = true
-    # Enable emergency makeshift tourniquets using string or leather
-    enableEmergencyTourniquet = true
-    # Duration in ticks of Slowness I numbness after bandaging Tier 2 arterial bleeding (100 ticks = 5s)
-    bandageNumbnessDurationTicks = 100
-    # Duration in ticks of Slowness II and Mining Fatigue I from emergency tourniquet application (160 ticks = 8s)
-    tourniquetNumbnessDurationTicks = 160
-    # Stored blood volume transfer capacity for blood bags (ml)
-    bloodBagTransferVolume = 1000
-```
+Nutrient settings belong under `[physiology.nutrition]`:
 
-> **Balance constants**: The 80% blink threshold, 25% minimum toxin hit, 80-tick decay delay, 200-tick continuous mining limit, 600-tick swimming cramp threshold, 30-tick digestion interval, 100-tick dark claustrophobia panic, and 80-tick adrenaline surge are defined in code.
+| Key | Default | Effect |
+| --- | --- | --- |
+| `enableNutrientReserves` | `true` | Track reserves and apply their bonuses. |
+| `nutrientDepletionIntervalTicks` | `600` | Ticks between depletion steps. |
+| `nutrientDepletionAmount` | `1` | Points removed from each reserve per step. |
+| `nutritionCalciumKnittingBonus` | `0.25` | Fracture healing bonus at full calcium. |
+| `nutritionCalciumFallBonusBlocks` | `2.0` | Extra safe-fall blocks at full calcium. |
+| `nutritionCalciumFallDamageReduction` | `0.25` | Fall damage reduction at full calcium. |
+| `nutritionCarbsStaminaBonus` | `50.0` | Extra exertion capacity at full carbohydrates. |
+| `nutritionVitaminColdReduction` | `0.50` | Cold buildup reduction at full vitamins. |
+| `nutritionVitaminToxinBonus` | `1.0` | Added toxin-decay multiplier at full vitamins; 1.0 gives 2x decay. |
+
+Blood settings currently use `ServerConfig` defaults in code. Neither loader registers TOML keys for them in 0.5.0. The defaults are:
+
+| Behavior | Default |
+| --- | --- |
+| Blood system, cloth bandages, blood bags and emergency tourniquets | Enabled |
+| Blood sync delta | 25 ml |
+| Natural recovery | 1 ml/tick while eligible |
+| Milk restoration | 500 ml |
+| Meat/broth recovery boost | 3x for 1200 ticks |
+| Blood-loss maximum-health floor | 4 HP |
+| Bleeding tiers 1 / 2 / 3 | 2 / 20 / 40 ml per second |
+| Bandage numbness | 100 ticks |
+| Tourniquet numbness | 160 ticks |
+| Blood-bag capacity | 1000 ml |
+
+The blood tick uses `BLOOD_REGEN_PER_TICK`; `BLOOD_NATURAL_REGEN_PER_SEC` does not control that recovery path.
 
 ### Client (`humannature-client.toml`)
 
-```toml
-[hud]
-    # Show injury & trauma status HUD overlay on screen
-    enableHudOverlay = true
-    # Automatically suppress HUD rendering when fully healthy
-    autoHideHealthyHud = false
-    # Screen X position of the injury HUD overlay
-    hudX = 10
-    # Screen Y position of the injury HUD overlay
-    hudY = 10
-    # Show transient soulslike toxin buildup bar above hotbar
-    enableToxinHudOverlay = true
-    # Show transient stamina / exertion bar above hotbar
-    enableStaminaHudOverlay = true
-    # Enable swappable HUD module cycling
-    enableSwappableHud = true
-    # Default HUD mode on launch (OFF, PHYSIOLOGY, ENVIRONMENT, INJURY, WEIGHT, COMBINED)
-    defaultHudMode = "COMBINED"
-    # Screen X position of the swappable HUD mini box
-    swappableHudX = 10
-    # Screen Y position of the swappable HUD mini box
-    swappableHudY = 10
-    # Show detailed rows for digestion buffer, calcium bone healing, and cramps
-    showMetabolicDetails = true
-    # Show real-time cardiac heart rate BPM on the HUD overlay
-    showCardiacHud = true
+HUD settings belong under `[hud]`:
 
-[camera]
-    # Enable camera wobble/tilt effect when walking with fractured leg(s)
-    enableCameraLimping = true
-```
+| Key | Default | Effect |
+| --- | --- | --- |
+| `enableHudOverlay` | `true` | Show the status overlay. |
+| `autoHideHealthyHud` | `false` | Hide the overlay while fully healthy. |
+| `hudX`, `hudY` | `10`, `10` | Overlay position. |
+| `enableToxinHudOverlay` | `true` | Show the transient toxin bar. |
+| `enableStaminaHudOverlay` | `true` | Show the transient stamina indicator. |
+| `enableSwappableHud` | `true` | Allow HUD mode cycling. |
+| `defaultHudMode` | `"COMBINED"` | Initial mode; see HUD Modes above. |
+| `swappableHudX`, `swappableHudY` | `10`, `10` | Swappable HUD position. |
+| `showMetabolicDetails` | `true` | Show digestion, calcium healing and cramp details. |
+| `showCardiacHud` | `true` | Show heart rate. |
+| `enableBloodScreenEffects` | `true` | Enable blood-loss screen effects. |
+| `bloodScreenEffectIntensity` | `1.0` | Blood screen-effect intensity, from 0 to 1. |
+| `enableHeartbeatAudio` | `true` | Play heartbeat audio. |
+
+Under `[camera]`, `enableCameraLimping = true` enables the camera wobble from fractured legs.

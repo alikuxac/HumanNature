@@ -1,6 +1,8 @@
 package com.alikuxac.humannature.modules.physiology;
 
 import com.alikuxac.humannature.api.nutrition.NutritionValues;
+import com.alikuxac.humannature.modules.consumption.ConsumptionCoordinator;
+import com.alikuxac.humannature.modules.environment.NearbyHeatSources;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -36,6 +38,8 @@ public final class FoodNutritionReloadListener extends SimpleJsonResourceReloadL
 
     @Override
     protected void apply(Map<ResourceLocation, JsonElement> entries, ResourceManager manager, ProfilerFiller profiler) {
+        ConsumptionCoordinator.INSTANCE.invalidateAll();
+        NearbyHeatSources.invalidateAll();
         Map<ResourceLocation, NutritionValues> loaded = new HashMap<>();
         entries.forEach((id, json) -> {
             try {

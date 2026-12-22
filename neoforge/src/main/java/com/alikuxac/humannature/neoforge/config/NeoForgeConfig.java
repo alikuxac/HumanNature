@@ -137,6 +137,9 @@ public class NeoForgeConfig {
         ModConfigSpec.BooleanValue enableOvereatingReflex = serverBuilder
                 .comment("Enable overeating hiccups, speed debuff, and vomiting reflex when gorging food")
                 .define("enableOvereatingReflex", true);
+        ModConfigSpec.BooleanValue enableAddonOvereatingExemptions = serverBuilder
+                .comment("Allow addon policies to exempt one confirmed full serving from new overeating penalties")
+                .define("enableAddonOvereatingExemptions", true);
         ModConfigSpec.BooleanValue enableIndigestion = serverBuilder
                 .comment("Enable indigestion accumulation and stomach ache from raw/rotten meat")
                 .define("enableIndigestion", true);
@@ -362,6 +365,7 @@ public class NeoForgeConfig {
         ServerConfig.ENABLE_DIGESTION_WINDOW = enableDigestionWindow::get;
         ServerConfig.DIGESTION_INTERVAL_TICKS = digestionIntervalTicks::get;
         ServerConfig.ENABLE_OVEREATING_REFLEX = enableOvereatingReflex::get;
+        ServerConfig.ENABLE_ADDON_OVEREATING_EXEMPTIONS = enableAddonOvereatingExemptions::get;
         ServerConfig.ENABLE_INDIGESTION = enableIndigestion::get;
         ServerConfig.ENABLE_CALCIUM_HEALING = enableCalciumHealing::get;
         ServerConfig.CALCIUM_HEALING_MULTIPLIER = calciumHealingMultiplier::get;

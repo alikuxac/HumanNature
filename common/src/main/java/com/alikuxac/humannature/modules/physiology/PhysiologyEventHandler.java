@@ -2,6 +2,11 @@ package com.alikuxac.humannature.modules.physiology;
 
 import com.alikuxac.humannature.HumanNatureCommon;
 import com.alikuxac.humannature.api.blood.BloodType;
+import com.alikuxac.humannature.api.consumption.ConsumptionContext;
+import com.alikuxac.humannature.api.consumption.FoodResponse;
+import com.alikuxac.humannature.modules.consumption.ConsumptionCoordinator;
+import com.alikuxac.humannature.modules.consumption.ConsumptionResponses;
+import com.alikuxac.humannature.modules.environment.NearbyHeatSources;
 import com.alikuxac.humannature.api.injury.LimbType;
 import com.alikuxac.humannature.config.ServerConfig;
 import com.alikuxac.humannature.init.ModItems;
@@ -14,7 +19,6 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -50,32 +54,16 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 public class PhysiologyEventHandler {
 
     public static final TagKey<Item> CALCIUM_FOODS = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(HumanNatureCommon.MOD_ID, "calcium_foods"));
 
     public static void triggerOsteogenesis(Player player) {
-        if (player == null) return;
+        if (player == null || !PhysiologyModule.isCalciumHealingEnabled()) return;
         PlayerPhysiologyData data = PhysiologyModule.getOrCreatePhysiologyData(player.getUUID());
         data.setCalciumAbsorptionTicks(3600);
-    }
-
-    public record FoodSnapshot(int foodLevel, float saturationLevel) {}
-    private static final Map<UUID, FoodSnapshot> FOOD_SNAPSHOTS = new ConcurrentHashMap<>();
-
-    public static void onItemUseStart(Player player, ItemStack stack) {
-        if (player.isCreative() || player.isSpectator()) return;
-        if (stack.has(DataComponents.FOOD)) {
-            FOOD_SNAPSHOTS.put(player.getUUID(), new FoodSnapshot(player.getFoodData().getFoodLevel(), player.getFoodData().getSaturationLevel()));
-        }
-    }
-
-    public static void onItemUseStop(Player player) {
-        FOOD_SNAPSHOTS.remove(player.getUUID());
     }
 
     public static final ResourceLocation EXERTION_ATTACK_SPEED_MODIFIER_ID = ResourceLocation.fromNamespaceAndPath("humannature", "exertion_attack_speed");
@@ -258,27 +246,19 @@ public class PhysiologyEventHandler {
     }
 
     public static boolean isNearHeatSource(Player player) {
-        if (player.isOnFire() || player.isInLava()) return true;
-
-        BlockPos playerPos = player.blockPosition();
-        Level level = player.level();
-        for (BlockPos pos : BlockPos.betweenClosed(playerPos.offset(-2, -1, -2), playerPos.offset(2, 2, 2))) {
-            BlockState state = level.getBlockState(pos);
-            if (state.is(BlockTags.CAMPFIRES) && state.hasProperty(CampfireBlock.LIT) && state.getValue(CampfireBlock.LIT)) {
-                return true;
-            }
-            if (state.is(Blocks.FIRE) || state.is(Blocks.SOUL_FIRE) || state.is(Blocks.LAVA) || state.is(Blocks.MAGMA_BLOCK)) {
-                return true;
-            }
-        }
-        return false;
+        return NearbyHeatSources.forToxins(player);
     }
 
-    public static void handleItemConsumption(Player player, ItemStack stack) {
-        if (player.isCreative() || player.isSpectator()) return;
+    public static void handleConsumption(ConsumptionContext context) {
+        if (!ServerConfig.ENABLE_PHYSIOLOGY.get()) return;
+        Player player = context.getPlayer();
+        ItemStack stack = context.getServing();
+        if (player.level().isClientSide() || player.isCreative() || player.isSpectator()) return;
         PlayerPhysiologyData data = PhysiologyModule.getOrCreatePhysiologyData(player.getUUID());
 
-        NutritionEventHandler.handleItemConsumption(player, stack);
+        NutritionEventHandler.handleConsumption(context);
+        FoodResponse response = PhysiologyModule.isIndigestionEnabled() || PhysiologyModule.isBloodSystemEnabled()
+                ? ConsumptionResponses.resolve(context) : FoodResponse.NONE;
 
         if (PhysiologyModule.isToxinBuildupEnabled() && data.getToxinBuildup() > 0.0f) {
             if (stack.is(Items.MILK_BUCKET)) {
@@ -306,16 +286,14 @@ public class PhysiologyEventHandler {
         }
 
         if (PhysiologyModule.isIndigestionEnabled()) {
-            if (stack.is(Items.CHICKEN) || stack.is(Items.ROTTEN_FLESH)) {
-                data.addIndigestion(stack.is(Items.ROTTEN_FLESH) ? 45.0f : 40.0f);
+            if (response.indigestionDelta() > 0) {
+                data.addIndigestion(response.indigestionDelta());
+            } else if (response.indigestionDelta() < 0) {
+                data.decayIndigestion(-response.indigestionDelta());
+            }
+            if (response.indigestionDelta() > 0 && (stack.is(Items.CHICKEN) || stack.is(Items.ROTTEN_FLESH))) {
                 player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
                         SoundEvents.PLAYER_BURP, SoundSource.PLAYERS, 0.6F, 0.5F);
-            } else if (stack.is(Items.BEEF) || stack.is(Items.PORKCHOP) || stack.is(Items.MUTTON) || stack.is(Items.RABBIT) || stack.is(Items.POISONOUS_POTATO)) {
-                data.addIndigestion(25.0f);
-            } else if (stack.is(Items.MILK_BUCKET)) {
-                data.resetIndigestion();
-            } else if (stack.is(Items.HONEY_BOTTLE)) {
-                data.decayIndigestion(30.0f);
             }
         }
 
@@ -323,28 +301,27 @@ public class PhysiologyEventHandler {
             if (stack.is(Items.MILK_BUCKET)) {
                 int milkAmount = ServerConfig.BLOOD_MILK_RESTORE_AMOUNT != null ? ServerConfig.BLOOD_MILK_RESTORE_AMOUNT.get() : 500;
                 data.modifyBloodVolume(milkAmount);
-            } else if (stack.is(Items.BEEF) || stack.is(Items.COOKED_BEEF) || stack.is(ModItems.BONE_BROTH.get())) {
-                int duration = ServerConfig.BLOOD_MEAT_BOOST_DURATION_TICKS != null ? ServerConfig.BLOOD_MEAT_BOOST_DURATION_TICKS.get() : 1200;
-                data.setBloodRegenBoostTicks(duration);
+            }
+            if (response.bloodRecoveryTicks() > 0) {
+                ConsumptionCoordinator.INSTANCE.grantBloodRecoveryBoost(player, context.getSource().id(), response.bloodRecoveryTicks());
             }
         }
 
-        FoodProperties food = stack.get(DataComponents.FOOD);
+        FoodProperties food = context.getFoodProperties();
         if (food != null) {
             int nutrition = food.nutrition();
             float saturation = food.saturation();
-            FoodSnapshot snapshot = FOOD_SNAPSHOTS.remove(player.getUUID());
-            int initialFood = snapshot != null ? snapshot.foodLevel() : Math.max(0, player.getFoodData().getFoodLevel() - nutrition);
-            float initialSat = snapshot != null ? snapshot.saturationLevel() : Math.max(0.0f, player.getFoodData().getSaturationLevel() - saturation);
+            int initialFood = context.getInitialFood();
+            float initialSat = context.getInitialSaturation();
             boolean wasAlreadyFull = initialFood >= 20;
 
             if (PhysiologyModule.isDigestionEnabled() && nutrition > 0) {
-                int immediateNutrition = Math.max(1, (nutrition + 1) / 2);
+                int immediateNutrition = nutrition / 2 + nutrition % 2;
                 float immediateSaturation = saturation * 0.30f;
                 int bufferedNutrition = nutrition - immediateNutrition;
                 float bufferedSaturation = Math.max(0.0f, saturation - immediateSaturation);
 
-                int newFood = Math.min(20, initialFood + immediateNutrition);
+                int newFood = (int) Math.min(20L, (long) initialFood + immediateNutrition);
                 float newSat = Math.min((float) newFood, initialSat + immediateSaturation);
                 player.getFoodData().setFoodLevel(newFood);
                 player.getFoodData().setSaturation(newSat);
@@ -355,7 +332,7 @@ public class PhysiologyEventHandler {
             }
 
             if (PhysiologyModule.isOvereatingEnabled()) {
-                if (wasAlreadyFull) {
+                if (wasAlreadyFull && !ConsumptionResponses.exemptsOvereating(context)) {
                     data.incrementRecentEatsWhenFull();
                     data.setLastFullEatGameTime(player.level().getGameTime());
 
@@ -389,7 +366,7 @@ public class PhysiologyEventHandler {
                             speedAttr.removeModifier(OVEREATING_SLOW_MODIFIER_ID);
                         }
                     }
-                } else {
+                } else if (!wasAlreadyFull) {
                     data.resetRecentEatsWhenFull();
                     AttributeInstance speedAttr = player.getAttribute(Attributes.MOVEMENT_SPEED);
                     if (speedAttr != null && speedAttr.hasModifier(OVEREATING_SLOW_MODIFIER_ID)) {
@@ -420,7 +397,6 @@ public class PhysiologyEventHandler {
     }
 
     public static void onPlayerDeath(Player player) {
-        FOOD_SNAPSHOTS.remove(player.getUUID());
         PlayerPhysiologyData data = PhysiologyModule.getOrCreatePhysiologyData(player.getUUID());
         savePlayerNutritionNbt(player, data);
         data.resetBlood(false);
@@ -432,7 +408,6 @@ public class PhysiologyEventHandler {
     }
 
     public static void onPlayerRespawn(Player player) {
-        FOOD_SNAPSHOTS.remove(player.getUUID());
         PlayerPhysiologyData data = PhysiologyModule.getOrCreatePhysiologyData(player.getUUID());
         initOrLoadPlayerBlood(player, data);
         data.resetBlood(false);
@@ -445,12 +420,16 @@ public class PhysiologyEventHandler {
     }
 
     public static void onPlayerLoggedOut(Player player) {
-        FOOD_SNAPSHOTS.remove(player.getUUID());
-        savePlayerNutritionNbt(player, PhysiologyModule.getOrCreatePhysiologyData(player.getUUID()));
+        PlayerPhysiologyData data = PhysiologyModule.getOrCreatePhysiologyData(player.getUUID());
+        savePlayerNutritionNbt(player, data);
+        if (data.getBloodType() != null || data.getBloodRegenBoostTicks() > 0) savePlayerBloodNbt(player, data);
+        PhysiologyModule.clearData(player.getUUID());
     }
 
     public static void onPlayerLoggedIn(Player player) {
-        initOrLoadNutritionNbt(player, PhysiologyModule.getOrCreatePhysiologyData(player.getUUID()));
+        PlayerPhysiologyData data = PhysiologyModule.getOrCreatePhysiologyData(player.getUUID());
+        initOrLoadNutritionNbt(player, data);
+        if (PhysiologyModule.isBloodSystemEnabled()) initOrLoadPlayerBlood(player, data);
     }
 
     public static void initOrLoadPlayerBlood(Player player, PlayerPhysiologyData data) {
@@ -723,6 +702,7 @@ public class PhysiologyEventHandler {
         }
 
         if (data.getBloodRegenBoostTicks() > 0) {
+            data.setBloodRegenBoostTicks(Math.min(data.getBloodRegenBoostTicks(), ConsumptionResponses.maxBoostTicks()));
             data.decrementBloodRegenBoostTicks();
         }
 
@@ -888,6 +868,7 @@ public class PhysiologyEventHandler {
     }
 
     public static void recordMiningAction(Player player) {
+        if (player.level().isClientSide()) return;
         if (!PhysiologyModule.isExertionEnabled()) return;
         if (player.isCreative() || player.isSpectator()) return;
         PlayerPhysiologyData data = PhysiologyModule.getOrCreatePhysiologyData(player.getUUID());

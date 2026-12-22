@@ -1,6 +1,7 @@
 package com.alikuxac.humannature.api;
 
 import com.alikuxac.humannature.api.blood.IBloodAccessor;
+import com.alikuxac.humannature.api.consumption.IConsumptionAccessor;
 import com.alikuxac.humannature.api.event.HumanNatureEventBus;
 import com.alikuxac.humannature.api.injury.IInjuryAccessor;
 import com.alikuxac.humannature.api.nutrition.INutritionAccessor;
@@ -37,6 +38,8 @@ public abstract class HumanNatureAPI {
     public abstract IWeightAccessor getWeight();
 
     public abstract IBloodAccessor getBlood();
+
+    public abstract IConsumptionAccessor getConsumption();
 
     public HumanNatureEventBus getEventBus() {
         return HumanNatureEventBus.getInstance();

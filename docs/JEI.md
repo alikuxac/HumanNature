@@ -1,6 +1,6 @@
 # JEI Support
 
-Human Nature 0.4.1 adds an optional JEI Nutrition category for Minecraft 1.21.1.
+Human Nature 0.5.0 includes the optional JEI Nutrition category introduced in 0.4.1 for Minecraft 1.21.1.
 
 ## Versions & Installation
 
@@ -23,13 +23,15 @@ Open a food's **Uses** view in JEI and select **Nutrition**. It shows reserve po
 - Carbohydrates
 - Vitamins
 
-These are Human Nature's gameplay values, not real-world dietary measurements or vanilla hunger and saturation values. Normal item tooltips are unchanged.
+These points fill Human Nature's nutrient reserves. Vanilla hunger and saturation use separate values. Normal item tooltips are unchanged.
 
 The category reads the server's food nutrition datapacks. Data syncs on login and after `/reload`, so modpack overrides also appear in JEI. Leaving the server clears the displayed data.
 
 An item appears only when it exists in the client registry and has at least one positive nutrient gain. Items without an entry, and entries with three zeros, are omitted. Reloading can add or hide entries as their values change.
 
 The display previews datapack values. It does not run `NutritionConsumptionEvent` listeners, so an addon's per-player or per-consumption overrides may differ from the values shown. See [Food Datapacks](API.md#food-datapacks-041) and [Custom Food Gains](API.md#custom-food-gains-041) for those contracts.
+
+For a placed food, the [consumption adapter](API.md#3-consumption-iconsumptionaccessor) chooses the serving item. Its datapack entry supplies the nutrient gains. JEI shows the item's entry; it does not simulate the block interaction, overeating policies, indigestion or blood-recovery responses.
 
 ## Other Recipe Viewers
 

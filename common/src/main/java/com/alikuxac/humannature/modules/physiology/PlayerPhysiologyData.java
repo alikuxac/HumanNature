@@ -479,8 +479,8 @@ public class PlayerPhysiologyData {
     }
 
     public void addDigestionBuffer(float nutrition, float saturation) {
-        this.pendingNutrition += Math.max(0.0f, nutrition);
-        this.pendingSaturation += Math.max(0.0f, saturation);
+        this.pendingNutrition = (float) Math.min(Float.MAX_VALUE, (double) this.pendingNutrition + Math.max(0.0f, nutrition));
+        this.pendingSaturation = (float) Math.min(Float.MAX_VALUE, (double) this.pendingSaturation + Math.max(0.0f, saturation));
     }
 
     public void consumeDigestionStep(float nutritionAmount, float saturationAmount) {
@@ -825,7 +825,7 @@ public class PlayerPhysiologyData {
     }
 
     public void setBloodRegenBoostTicks(int bloodRegenBoostTicks) {
-        this.bloodRegenBoostTicks = Math.max(0, bloodRegenBoostTicks);
+        this.bloodRegenBoostTicks = Math.max(0, Math.min(72_000, bloodRegenBoostTicks));
     }
 
     public void decrementBloodRegenBoostTicks() {
